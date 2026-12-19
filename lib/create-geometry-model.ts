@@ -239,16 +239,24 @@ export function createGeometryModel(options: GeometryOptions): GeometryModel {
     else layered.audit.platedHoles++
   }
   // Every routed layer transition must correspond to a physical plated via.
+  const layerByName = new Map(stackup.copperLayers.map((l) => [l.name, l]))
   for (const trace of traces.values())
     for (const route of trace.route) {
       if (route.route_type !== "via") continue
-      const barrel = layered.barrels.find(
-        (b) =>
-          b.netId === connectivity.pcbTraces.get(trace.pcb_trace_id) &&
-          pointInPolygon(route, b.hole) &&
-          b.layers.includes(route.from_layer as CopperLayer) &&
-          b.layers.includes(route.to_layer as CopperLayer),
-      )
+      const fromFoil = layerByName.get(route.from_layer as CopperLayer)
+      const toFoil = layerByName.get(route.to_layer as CopperLayer)
+      const barrel =
+        fromFoil && toFoil
+          ? layered.barrels.find(
+              (b) =>
+                b.netId === connectivity.pcbTraces.get(trace.pcb_trace_id) &&
+                pointInPolygon(route, b.hole) &&
+                b.zMin <= fromFoil.zMin &&
+                b.zMax >= fromFoil.zMax &&
+                b.zMin <= toFoil.zMin &&
+                b.zMax >= toFoil.zMax,
+            )
+          : undefined
       if (!barrel)
         throw new Error(
           `Trace ${trace.pcb_trace_id} changes layer without a matching physical pcb_via`,

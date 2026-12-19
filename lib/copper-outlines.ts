@@ -91,20 +91,45 @@ export function smtPadOutline(pad: PcbSmtPad): Point[] {
 }
 
 export function drillOutline(hole: PcbPlatedHole | PcbHole): Point[] {
-  if ("hole_diameter" in hole)
-    return roundedOutline({
-      x: hole.x + ("hole_offset_x" in hole ? (hole.hole_offset_x ?? 0) : 0),
-      y: hole.y + ("hole_offset_y" in hole ? (hole.hole_offset_y ?? 0) : 0),
-      width: positiveFinite(hole.hole_diameter ?? 0, "hole diameter"),
-      height: positiveFinite(hole.hole_diameter ?? 0, "hole diameter"),
+  const offsetX = "hole_offset_x" in hole ? (hole.hole_offset_x ?? 0) : 0
+  const offsetY = "hole_offset_y" in hole ? (hole.hole_offset_y ?? 0) : 0
+  if (hole.type === "pcb_hole" && hole.hole_shape === "square") {
+    const size = positiveFinite(hole.hole_diameter ?? 0, "hole diameter")
+    return rectangleOutline({
+      center: { x: hole.x, y: hole.y },
+      width: size,
+      height: size,
     })
-  if ("hole_width" in hole)
-    return roundedOutline({
-      ...hole,
+  }
+  if (hole.type === "pcb_hole" && hole.hole_shape === "rect") {
+    return rectangleOutline({
+      center: { x: hole.x, y: hole.y },
       width: positiveFinite(hole.hole_width ?? 0, "hole width"),
       height: positiveFinite(hole.hole_height ?? 0, "hole height"),
-      ccwRotationDegrees: "ccw_rotation" in hole ? hole.ccw_rotation : 0,
     })
+  }
+  if ("hole_diameter" in hole && hole.hole_diameter !== undefined)
+    return roundedOutline({
+      x: hole.x + offsetX,
+      y: hole.y + offsetY,
+      width: positiveFinite(hole.hole_diameter, "hole diameter"),
+      height: positiveFinite(hole.hole_diameter, "hole diameter"),
+    })
+  if ("hole_width" in hole && hole.hole_width !== undefined) {
+    const rotation =
+      "hole_ccw_rotation" in hole && hole.hole_ccw_rotation !== undefined
+        ? hole.hole_ccw_rotation
+        : "ccw_rotation" in hole
+          ? (hole.ccw_rotation ?? 0)
+          : 0
+    return roundedOutline({
+      x: hole.x + offsetX,
+      y: hole.y + offsetY,
+      width: positiveFinite(hole.hole_width, "hole width"),
+      height: positiveFinite(hole.hole_height ?? 0, "hole height"),
+      ccwRotationDegrees: rotation,
+    })
+  }
   throw new Error("Unsupported drilled hole shape")
 }
 
@@ -122,12 +147,36 @@ export function platedPadOutline(hole: PcbPlatedHole): Point[] {
       height: hole.outer_height,
       ccwRotationDegrees: "ccw_rotation" in hole ? hole.ccw_rotation : 0,
     })
-  if (hole.shape === "circular_hole_with_rect_pad")
+  if (
+    hole.shape === "circular_hole_with_rect_pad" ||
+    hole.shape === "pill_hole_with_rect_pad" ||
+    hole.shape === "rotated_pill_hole_with_rect_pad"
+  )
     return rectangleOutline({
       center: hole,
       width: hole.rect_pad_width,
       height: hole.rect_pad_height,
-      rotation: hole.rect_ccw_rotation,
+      rotation: "rect_ccw_rotation" in hole ? hole.rect_ccw_rotation : 0,
     })
-  throw new Error(`Unsupported plated hole shape: ${hole.shape}`)
+  if (hole.shape === "hole_with_polygon_pad") {
+    if (
+      !Array.isArray(hole.pad_outline) ||
+      hole.pad_outline.length < 3 ||
+      hole.pad_outline.some(
+        (p) => !Number.isFinite(p.x) || !Number.isFinite(p.y),
+      ) ||
+      !Number.isFinite(hole.x) ||
+      !Number.isFinite(hole.y) ||
+      !Number.isFinite(hole.ccw_rotation ?? 0)
+    )
+      throw new Error("Invalid polygon plated hole pad_outline")
+    const transform = compose(
+      translate(hole.x, hole.y),
+      rotateDEG(hole.ccw_rotation ?? 0),
+    )
+    return hole.pad_outline.map((p) => applyToPoint(transform, p))
+  }
+  throw new Error(
+    `Unsupported plated hole shape: ${(hole as { shape?: string }).shape}`,
+  )
 }
