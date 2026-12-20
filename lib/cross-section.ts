@@ -10,11 +10,15 @@ export function crossSection(options: {
   const result: PreviewSolid[] = []
   for (const solid of options.solids) {
     const selected: number[] = []
-    for (let offset = 0; offset < solid.indices.length; offset += 3) {
+    for (let offset = 0; offset + 2 < solid.indices.length; offset += 3) {
       const triangle = solid.indices.slice(offset, offset + 3)
       if (
         triangle.every(
-          (i) => Math.abs(solid.positions[3 * i] - options.xMm) < 1e-6,
+          (i) =>
+            Number.isInteger(i) &&
+            i >= 0 &&
+            3 * i + 2 < solid.positions.length &&
+            Math.abs(solid.positions[3 * i] - options.xMm) < 1e-6,
         )
       )
         selected.push(...triangle)

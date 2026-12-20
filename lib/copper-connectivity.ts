@@ -22,8 +22,8 @@ export function copperConnectivity(circuitJson: CircuitJson) {
     if (element.type !== "source_trace") continue
     const ids = [
       element.source_trace_id,
-      ...element.connected_source_net_ids,
-      ...element.connected_source_port_ids,
+      ...(element.connected_source_net_ids ?? []),
+      ...(element.connected_source_port_ids ?? []),
     ]
     for (const id of ids) parents.set(find(id), find(ids[0]))
   }
@@ -44,7 +44,10 @@ export function copperConnectivity(circuitJson: CircuitJson) {
   const pcbTraces = new Map<PcbTraceId, string>()
   for (const element of circuitJson) {
     if (element.type === "pcb_port")
-      pcbPorts.set(element.pcb_port_id, owner(element.source_port_id))
+      pcbPorts.set(
+        element.pcb_port_id,
+        owner(element.source_port_id || element.pcb_port_id),
+      )
     if (element.type === "pcb_trace")
       pcbTraces.set(
         element.pcb_trace_id,
